@@ -133,6 +133,17 @@ a server-version range in its manifest, so we owe one jar per line.
 - **A separate run directory per line**, so pre-release worlds never touch release worlds. These are plain
   scratch servers, not worktrees: drop the built jar in `mods/` and boot it.
 - **Tags** `vX.Y.Z` mark releases on `main`. A GitHub release carries both jars and states the Hytale versions.
+- **CurseForge carries the release-line jar only; a pre-release jar is published by us on GitHub and nowhere
+  else.** This is settled policy rather than a per-release decision, and the reason is not ours: Hytale's
+  in-game Mod Browser picks the wrong file when one listing offers two jars with different manifest
+  `ServerVersion` ranges. Publishing both for 0.4.0 handed a client on the release channel the pre-release jar,
+  which its server then refused. Neither the game-version tag nor the Main File designation steered it. The
+  symptom is worse than a refusal would be: the mod installs, the client quietly declines to enable it, and the
+  only trace is one line in the client log — so the person who installed it has nothing to go on. Removing the
+  pre-release file fixed it immediately. Keeping the listing to one jar is therefore the rule, not a workaround
+  to be revisited each time a new pre-release line opens. It costs the pre-release line a storefront and buys
+  every CurseForge installer the file they asked for. The bug is theirs and is still unreported; if it is fixed,
+  this is worth revisiting, and until then do not re-litigate it per release.
 
 ### Every pre-release is tracked; not every pre-release gets a jar
 
