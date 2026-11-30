@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased
+
+### Hytale 0.7.7 notes
+
+Checked 2026-12-01, catching up seven release-line patches at once: 0.7.0 was the last build tracked, and
+0.7.1 to 0.7.4 had already been pruned from Hytale's Maven repository by the time anyone looked, so they are
+gone and this diff spans the whole gap rather than each step of it.
+
+**Nothing broke, and that is established rather than assumed.** 713 server classes changed between 0.7.0 and
+0.7.7. The release target moved to 0.7.7, the manifest range is untouched at `>=0.7.0 <0.8.0` because it
+already covered it, 222 tests pass, and the jar boots clean on a plain server reporting
+`Version: 0.7.7`, loading its pack and reaching `Enabled plugin Chromecide:LowTalk`.
+
+**The jar is byte-identical to the one 0.5.0 shipped.** Rebuilding against 0.7.7 instead of 0.7.0 produced
+the same 412 entries with the same CRCs and the same `dc19f5b7` hash. So the file already on CurseForge *is*
+the 0.7.7 jar, the harness build id stays `b6ad2eca`, and the 0.5.0 walk is not discounted — the gate's rule 7
+asks what moved, and nothing did.
+
+**No new deprecation.** Four warnings, across two APIs: `EmptyExtraInfo` at three call sites and `Warp` at
+one. Both were already deprecated on 0.7.0 and both still exist on 0.7.7, checked in the archived jars rather
+than inferred from the warning count. Nothing LowTalk imports was removed.
+
+**`whatChanged` named no check worth re-running**, and one class LowTalk uses that no check names: `Interaction`.
+That class has now moved twice without a check on it — once in the 14 October sync and again across these
+patches — which makes it the most-moved blind spot we have.
+
+**And a vanilla asset path moved, which no class diff could have seen.** Seven `BlockType` assets in our own
+ModelGallery probe pack stopped validating: `Common/Items/Halloween_Props/` became
+`Common/Blocks/Decorative_Sets/Halloween/`, the Halloween props having been promoted from items to a proper
+decorative block set. The pack names those models and textures by path, so the server rejected the seven and
+removed them. Zero such failures on every 0.7.0 boot, seven on the first 0.7.7 boot.
+
+Worth recording for what it demonstrates rather than for the breakage, which is a probe pack and not a shipped
+mod. The class diff said there was nothing to re-run, and it was right about classes; the thing that actually
+broke was an asset id, which `whatChanged` compares nothing about. That is the blind spot the harness's
+`docs/gaps.md` names at the end, now with a concrete instance instead of a worry. Every check that names a
+role, a particle, a recipe or a weather rests on the same kind of id.
+
+The 17 `[SERR] Reallocate` lines are the usual vanilla noise, in the 14-17 band every prior boot has shown.
+
+**The pre-release line is not tracked in this pass.** It has moved to 0.8.0-pre.7, a new minor line rather than
+a patch, and its diff from 0.7.0-pre.5.1 names sixty-two classes LowTalk uses against this line's one. It also
+cannot currently be built: `prerelease_hytale_version` pins 0.7.0-pre.5.1, which Maven no longer serves, so
+`buildAll` would fail to resolve it. Both are deliberate and deferred, not oversights.
+
 ## 0.5.0 (2026-10-13)
 
 ### Read this first: this jar will not load on 0.6.8
