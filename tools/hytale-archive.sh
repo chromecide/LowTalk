@@ -14,6 +14,7 @@
 #   hytale-archive.sh --keep 6        keep the 6 newest per channel (default 4)
 #   hytale-archive.sh --jars-only     skip Assets.zip (for a quick catch-up)
 #   hytale-archive.sh --backfill      also pull older server jars out of the Gradle cache
+#   hytale-archive.sh --from-maven    also fetch every server jar the Maven repository still offers
 #   hytale-archive.sh --dry-run       say what it would do and do nothing
 #
 set -euo pipefail
@@ -21,11 +22,18 @@ set -euo pipefail
 INSTALL_ROOT="$HOME/Library/Application Support/Hytale/install"
 ARCHIVE="${HYTALE_ARCHIVE:-$HOME/hytale-archive}"
 GRADLE_CACHE="$HOME/.gradle/caches/modules-2/files-2.1/com.hypixel.hytale/Server"
+# Same repository hytale-check-versions.sh asks, and the same override, so the two agree about what exists.
+MAVEN_BASE="${HYTALE_MAVEN:-https://maven.hytale.com}"
+MAVEN_PATH="com/hypixel/hytale/Server"
 CHANNELS=(release pre-release)
 
 KEEP=4
 JARS_ONLY=0
 BACKFILL=0
+FROM_MAVEN=0
+# Whether --keep was asked for, rather than defaulted. A fetch that is pruned on the way out is a wasted
+# download, so --from-maven leaves the archive alone unless a keep count was named.
+KEEP_SET=0
 DRY_RUN=0
 LIST_ONLY=0
 # Refuse to start a copy that would leave the disk under this much room.
@@ -37,12 +45,13 @@ run() { if [ "$DRY_RUN" = 1 ]; then printf '  would: %s\n' "$*"; else "$@"; fi; 
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --keep)      KEEP="${2:-}"; [ -n "$KEEP" ] || die "--keep needs a number"; shift 2 ;;
+        --keep)      KEEP="${2:-}"; [ -n "$KEEP" ] || die "--keep needs a number"; KEEP_SET=1; shift 2 ;;
         --jars-only) JARS_ONLY=1; shift ;;
         --backfill)  BACKFILL=1; shift ;;
+        --from-maven) FROM_MAVEN=1; shift ;;
         --dry-run)   DRY_RUN=1; shift ;;
         --list)      LIST_ONLY=1; shift ;;
-        -h|--help)   sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)   sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)           die "unknown option: $1" ;;
     esac
 done
@@ -190,6 +199,82 @@ backfill_from_gradle_cache() {
     done < <(find "$GRADLE_CACHE" -name "*.jar" ! -name "*sources*" 2>/dev/null)
 }
 
+# Every server jar the Maven repository still offers. This is the only way back to a build the launcher has
+# already replaced -- but the repository keeps a handful of versions per channel and prunes the rest, so what it
+# offers today is not what it offered last month, and a version missing from both here and the archive is gone
+# for good. Jar only: Maven publishes no Assets.zip, so these can be diffed but not run.
+fetch_from_maven() {  # channel
+    local channel="$1"
+    local meta="$MAVEN_BASE/$channel/$MAVEN_PATH/maven-metadata.xml"
+    local xml
+    if ! xml=$(curl -fsS --max-time 30 "$meta" 2>/dev/null); then
+        say "maven $channel: could not read $meta, skipping"
+        return 0
+    fi
+
+    local -a offered=()
+    while IFS= read -r v; do [ -n "$v" ] && offered+=("$v"); done < <(
+        printf '%s' "$xml" | grep -o '<version>[^<]*</version>' | sed 's/<[^>]*>//g'
+    )
+    [ "${#offered[@]}" -gt 0 ] || { say "maven $channel: the repository lists no versions"; return 0; }
+    say "maven $channel: offers ${#offered[@]} version(s): ${offered[*]}"
+
+    local version url tmp dest real
+    for version in "${offered[@]}"; do
+        # Skip by the coordinate first, so an already-archived version costs no download at all.
+        if [ -f "$ARCHIVE/$channel/$version/HytaleServer.jar" ]; then
+            say "maven $channel $version: already archived"
+            continue
+        fi
+
+        url="$MAVEN_BASE/$channel/$MAVEN_PATH/$version/Server-$version.jar"
+        tmp="$ARCHIVE/$channel/.$version.jar.partial"
+        say "maven $channel $version: fetching jar"
+        if [ "$DRY_RUN" = 1 ]; then
+            printf '  would: curl %s\n' "$url"
+            continue
+        fi
+
+        mkdir -p "$ARCHIVE/$channel"
+        if ! curl -fsSL --max-time 600 -o "$tmp" "$url"; then
+            rm -f "$tmp"
+            say "maven $channel $version: not available at $url, skipping"
+            continue
+        fi
+
+        # The jar's own manifest names the version, not the coordinate it was published under. They have always
+        # agreed so far; if they ever stop, the manifest wins and the mismatch is said out loud rather than
+        # filed under a name that would make a later diff compare the wrong two builds.
+        real=$(jar_field "$tmp" Implementation-Version)
+        if [ -z "$real" ]; then
+            rm -f "$tmp"
+            say "maven $channel $version: no Implementation-Version in the jar, skipping"
+            continue
+        fi
+        [ "$real" = "$version" ] || say "maven $channel $version: the jar calls itself $real; filing it as $real"
+
+        dest="$ARCHIVE/$channel/$real"
+        if [ -f "$dest/HytaleServer.jar" ]; then
+            rm -f "$tmp"
+            say "maven $channel $real: already archived"
+            continue
+        fi
+
+        mkdir -p "$dest"
+        mv "$tmp" "$dest/HytaleServer.jar"
+        unzip -p "$dest/HytaleServer.jar" META-INF/MANIFEST.MF > "$dest/MANIFEST.MF" 2>/dev/null || true
+        {
+            echo "channel:  $channel"
+            echo "version:  $real"
+            echo "revision: $(jar_field "$dest/HytaleServer.jar" Implementation-Revision-Id)"
+            echo "archived: $(date '+%Y-%m-%d %H:%M:%S %z') (fetched from $MAVEN_BASE/$channel)"
+            echo "jar:      $(shasum -a 256 "$dest/HytaleServer.jar" | cut -d' ' -f1)"
+            echo "assets:   not archived - Maven publishes the server jar only"
+        } > "$dest/info.txt"
+        say "maven $channel $real: done (jar only)"
+    done
+}
+
 # Oldest first by version order, so pruning drops the ones least likely to be wanted.
 prune_channel() {  # channel
     local channel="$1"
@@ -209,18 +294,38 @@ if [ "$LIST_ONLY" = 1 ]; then
     exit 0
 fi
 
-[ -d "$INSTALL_ROOT" ] || die "no Hytale install found at $INSTALL_ROOT"
+# --from-maven and --backfill do not read the install, so they are allowed to work without one.
+if [ ! -d "$INSTALL_ROOT" ]; then
+    if [ "$FROM_MAVEN" = 0 ] && [ "$BACKFILL" = 0 ]; then
+        die "no Hytale install found at $INSTALL_ROOT"
+    fi
+    say "no Hytale install at $INSTALL_ROOT; doing only what was asked for besides it"
+fi
 run mkdir -p "$ARCHIVE"
 
-for channel in "${CHANNELS[@]}"; do
-    archive_channel "$channel"
-done
+if [ -d "$INSTALL_ROOT" ]; then
+    for channel in "${CHANNELS[@]}"; do
+        archive_channel "$channel"
+    done
+fi
 
 [ "$BACKFILL" = 1 ] && backfill_from_gradle_cache
 
-for channel in "${CHANNELS[@]}"; do
-    prune_channel "$channel"
-done
+if [ "$FROM_MAVEN" = 1 ]; then
+    for channel in "${CHANNELS[@]}"; do
+        fetch_from_maven "$channel"
+    done
+fi
+
+if [ "$FROM_MAVEN" = 1 ] && [ "$KEEP_SET" = 0 ]; then
+    say ""
+    say "not pruning: --from-maven was used without --keep, and pruning what was just fetched would"
+    say "waste the download. Pass --keep N when you want the archive trimmed."
+else
+    for channel in "${CHANNELS[@]}"; do
+        prune_channel "$channel"
+    done
+fi
 
 say ""
 list_archive
