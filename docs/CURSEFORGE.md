@@ -111,15 +111,16 @@ their state. It leaves journals and trackers to the mods that do those well.
 
 **Requirements:** a Hytale server. No dependencies.
 
-**Supported Hytale versions:** `LowTalk-0.5.0.jar` needs **0.7.0** (`>=0.7.0 <0.8.0`). `LowTalk-0.4.0.jar` is
-still on this page for servers on **0.6.3 to 0.6.8**. A server refuses the wrong jar rather than misbehaving
-with it, so pick by your server version — and if you install from the in-game Mod Browser, check which file
-you actually got, because it has handed out the wrong one before. The notes on the 0.5.0 file say how to tell
-and what to do.
+**Supported Hytale versions:** `LowTalk-0.5.0.jar` needs **0.7.0 or any later 0.7 build**
+(`>=0.7.0 <0.8.0`). `LowTalk-0.4.0.jar` is still on this page for servers anywhere in the **0.6 line, from
+0.6.3** (`>=0.6.3 <0.7.0`). A server refuses the wrong jar rather than misbehaving with it, so pick by your
+server version — and if you install from the in-game Mod Browser, check which file you actually got, because
+it has handed out the wrong one before. The notes on the 0.5.0 file say how to tell and what to do.
 
-0.7.0 is now one line: the whole pre-release line landed in 0.7.0 stable, so there is one jar rather than one
-per line, and `>=0.7.0 <0.8.0` covers both channels. 0.5.0 was walked end to end on 0.7.0; 0.4.0 was walked on
-0.6.8 and on 0.7.0-pre.3.1. Every jar is also attached to its
+0.7 is one line: the whole 0.7 pre-release line landed in 0.7.0 stable, so there is one jar rather than one
+per channel. 0.5.0 was walked end to end on 0.7.0, and 0.4.0 on 0.6.8 and 0.7.0-pre.3.1. The 0.7 patch builds
+released since then are inside the jar's range and load, but have not been walked, and that distinction is
+kept rather than rounded up — the walk records behind the claim are public. Every jar is also attached to its
 [GitHub release](https://github.com/chromecide/LowTalk/releases).
 
 **Credits**
