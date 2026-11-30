@@ -11,7 +11,7 @@
 #
 #   hytale-archive.sh                 archive both channels, then prune
 #   hytale-archive.sh --list          show what is archived
-#   hytale-archive.sh --keep 6        keep the 6 newest per channel (default 4)
+#   hytale-archive.sh --keep 6        keep the 6 newest full archives per channel (default 4; jar-only ones stay)
 #   hytale-archive.sh --jars-only     skip Assets.zip (for a quick catch-up)
 #   hytale-archive.sh --backfill      also pull older server jars out of the Gradle cache
 #   hytale-archive.sh --from-maven    also fetch every server jar the Maven repository still offers
@@ -276,15 +276,27 @@ fetch_from_maven() {  # channel
 }
 
 # Oldest first by version order, so pruning drops the ones least likely to be wanted.
+#
+# Only archives that carry Assets.zip are candidates. A jar-only archive is about 110MB against 3.8GB, and it
+# is the half that cannot be got back: the launcher install is gone the moment it updates, and Maven keeps only
+# a handful of versions per channel before pruning the rest. So --keep counts the big ones, and the diff chain
+# survives a default run. Deleting a jar-only archive to save a thirtieth of the space of the thing beside it
+# would be the wrong trade in any case; doing it silently, to the only surviving copy, would be worse.
 prune_channel() {  # channel
     local channel="$1"
-    local -a versions=()
-    while IFS= read -r v; do [ -n "$v" ] && versions+=("$v"); done < <(archived_versions "$channel")
+    local -a versions=() lean=()
+    while IFS= read -r v; do
+        [ -n "$v" ] || continue
+        if [ -f "$ARCHIVE/$channel/$v/Assets.zip" ]; then versions+=("$v"); else lean+=("$v"); fi
+    done < <(archived_versions "$channel")
+
+    [ "${#lean[@]}" -eq 0 ] || say "$channel: keeping ${#lean[@]} jar-only archive(s), which --keep does not count"
+
     local n=${#versions[@]}
     [ "$n" -gt "$KEEP" ] || return 0
     local drop=$((n - KEEP)) i
     for ((i = 0; i < drop; i++)); do
-        say "$channel ${versions[$i]}: pruning (keeping the $KEEP newest)"
+        say "$channel ${versions[$i]}: pruning (keeping the $KEEP newest with assets)"
         run rm -rf "$ARCHIVE/$channel/${versions[$i]}"
     done
 }
