@@ -2,6 +2,63 @@
 
 ## Unreleased
 
+### Hytale 0.8.0-pre notes
+
+Checked 2026-12-01 against 0.8.0-pre.7. 3,389 server classes changed from 0.7.7 — for scale, the whole seven-patch
+0.7.0 to 0.7.7 run changed 713. Sixteen checks are worth re-running, and sixty-one changed classes LowTalk uses are
+named by no check at all.
+
+**Three things broke, sixteen compile errors between them, and all three are now fixed on one source tree that
+still builds for both lines.**
+
+**The NPC became a component.** `NPCEntity` is `@Deprecated(forRemoval = true)` and its own javadoc now calls it a
+"temporary compatibility component for systems that still discover NPCs through LivingEntity", reached through
+`NPCPlugin.getLegacyNpcEntityComponentType()`. The five accessors this mod used — `getRoleName`, `getNPCTypeId`,
+`getRole`, `playAnimation`, `setToDespawn` — moved to `NPCComponent`, whose signatures are *identical*: same names,
+same parameters, same returns. Only the declaring class moved. `NPCComponent` does not exist on 0.7.7, so naming it
+in our source would not compile there, which is the bind `compat/EventTitles` is already in — so the class is chosen
+once at class-load by reflection and the rest of the mod calls ordinary methods on a handle. `NPCComponent` is
+preferred where it exists, so a 0.8 server is driven by the component Hypixel means to keep rather than the shim
+they mean to delete, and when `NPCEntity` goes nothing changes. The boot log now says which was found —
+`LEGACY_ENTITY` on 0.7.7, `COMPONENT` on 0.8.0-pre.7, both confirmed in game — for the same reason the title styles
+are logged: a reflective choice with nothing in the log can only be diagnosed by watching an NPC misbehave.
+
+**`World.scheduleAfter` is gone.** Not deprecated — removed, and the name does not occur anywhere in the 0.8 server
+source. `World` still implements `Executor` for work that should run on its thread now, but there is no delayed-task
+API left. `DelayedSystem` is a fixed-interval system rather than a one-shot, so it is not a replacement. The four
+places that waited — three a `<<wait>>`, one the test corridor unloading after a teleport — are now driven by the
+world's own tick through a new `Delays` system.
+
+Two details that are the whole point of it. **The clock is the tick counter, not an accumulated delta:** a due time
+is a tick number compared against `World.getTick()`, which is correct however often the server calls `tick`, where
+subtracting `dt` twice would not be. **And thread affinity is handled:** one system instance is shared by every
+world and each world is a ticking thread of its own, so the world is taken from the store being ticked and sessions
+are filtered to it before any of them is advanced. That is the bug LowTalk already had once, when `NpcHintSystem`
+kept three plain HashMaps that every world wrote every tick, and it was not going to be introduced twice. Both
+`World.getTick()` and `TickingThread.TPS` are present and identical on both lines, so none of this is
+version-specific.
+
+**And the serverside Noesis spike has been deleted.** Its one call into `UIModule.registerClassDefinition` no longer
+compiles, and the reason is not an accident: on 0.8.0-pre the view-model type registry is a package-private class and
+all three of the UI module's registration methods are package-private, so **a mod has no route to register a
+view-model type at all**. The feature also still refuses to start without `hytale.serverside_ui_preview` set. Keeping
+three hundred lines that cannot compile against the line we are moving to, for an API its owners have closed, is
+defending a bespoke thing past its usefulness. What the spike actually established was never about their API but
+about our model, and all seven findings have moved into `docs/DESIGN.md` where they will be read. When the API
+opens, the renderer gets written against what Hypixel ship.
+
+Everything else held. 222 tests pass against both lines, both jars build from one commit through `buildAll`, and
+both boot clean — `Version: 0.7.7` and `Version: 0.8.0-pre.7`, pack loaded, dialogues loaded, plugin enabled, no
+new errors in either log beyond the vanilla `Reallocate` noise and the ModelGallery asset paths already noted
+above. The pre-release pins move to 0.8.0-pre.7 with a `>=0.8.0-pre.6 <0.9.0` range, which also un-breaks
+`buildAll` — it could not resolve at all while it pinned a version Maven had pruned.
+
+**Not done, and deliberately.** Nothing has been *walked* on either line: this is tracking, and a jar that ships
+needs the full gate. The release-line jar is also no longer byte-identical to the one 0.5.0 shipped, because the
+spike's deletion changed it, so the 0.5.0 walk no longer carries — the harness build id moved from `b6ad2eca` to
+`6dcec134` and says so. The harness and Companions jars in the pre-release scratch server are still built against
+0.7.0-pre.3.1 and need rebuilding before anything can be walked on 0.8.
+
 ### Hytale 0.7.7 notes
 
 Checked 2026-12-01, catching up seven release-line patches at once: 0.7.0 was the last build tracked, and
