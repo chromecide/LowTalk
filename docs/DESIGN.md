@@ -181,9 +181,49 @@ Why the indirection: the client's interface is moving to a different UI stack,
 and a server-driven form of it is coming. Everything above this line — the
 model, the page logic, the commands — is the same shape in both. Keeping the
 control names in one place per page means that move is a second renderer and a
-second set of layouts, not a rewrite of every page. A spike of the second
-renderer exists and compiles; it is not shipped, and is excluded from builds
-for server versions that do not have the feature.
+second set of layouts, not a rewrite of every page.
+
+#### What the serverside Noesis spike established, and why it is gone
+
+A spike of that second renderer was written against 0.7.0-pre.5, the build that
+first shipped the server API for serverside Noesis UI. It was never shipped and
+nothing outside its own package ever referenced it. It has been deleted, because
+on 0.8.0-pre the API it called is sealed: the view-model type registry is a
+package-private class and all three of the UI module's registration methods are
+package-private, so a mod has no route to register a view-model type at all. The
+feature also still refuses to start unless the server is launched with
+`hytale.serverside_ui_preview` set. Keeping 300 lines that cannot compile against
+the line we are moving to, for an API its owners have closed, would be defending
+a bespoke thing past its usefulness.
+
+What it found is the part worth keeping, and it is all about our model rather
+than their API, so it survives the deletion:
+
+- **The model maps across.** A named property becomes a data-context property, a
+  list becomes a native list, and a row's template name becomes the row's own
+  view-model *type* — which is how Noesis picks a template per row. The template
+  idea was right, and it is native there rather than something we emulate.
+- **Paths replace selectors.** Setting a value takes a view-model path such as
+  `Nested.Name` or `List[3].Name`, not a control selector. `setItemField`, which
+  exists for the editor's argument lists, translates straight to an indexed path.
+- **Rich text works.** Text carrying a translation or a colour becomes a
+  formatted message, which is the one thing the current custom-UI documents can
+  never do from the server.
+- **`seedProperty` and `resend` are not workarounds.** Two-way binding does not
+  remove them, because nothing sends a property back: the only inbound traffic is
+  a command carrying one parameter, so the server still cannot know what a player
+  has typed into a box. They are inherent, not a patch over the old stack.
+- **Pools and the hand-computed box do disappear.** Lists are native and the
+  layout sizes itself, so two pieces of our scaffolding are theirs to do.
+- **A surface is not a renderer.** The server's UI module owns the surface and
+  asks it for a data context, so the lifecycle comes from above rather than from
+  us. What ports is the model and the page logic — not the `UiRenderer` interface.
+- **Still open:** a native list takes one declared item type while rows carry
+  their own, so a list needs a base type from somewhere.
+
+When the API opens, the renderer gets written against what Hypixel actually
+ship, informed by the list above, rather than against a guess that has been
+quietly rotting in the tree since 0.7.
 
 One test reads every layout and checks each control it names against the
 documents that declare it, and that each property belongs to that kind of
