@@ -94,6 +94,8 @@ public class LowTalkPlugin extends JavaPlugin implements DialogueSession.Host {
                 .registerResource(com.chromecide.lowtalk.hytale.NpcHintState.class,
                         com.chromecide.lowtalk.hytale.NpcHintState::new);
         this.getEntityStoreRegistry().registerSystem(new NpcHintSystem(this));
+        // Drives every pause in the mod from the world's own tick, since 0.8.0-pre removed World.scheduleAfter.
+        this.getEntityStoreRegistry().registerSystem(new com.chromecide.lowtalk.hytale.Delays(this));
         this.getEventRegistry().registerGlobal(PlayerDisconnectEvent.class, e -> {
             java.util.UUID leaving = e.getPlayerRef().getUuid();
             sessions.end(leaving);
@@ -179,6 +181,7 @@ public class LowTalkPlugin extends JavaPlugin implements DialogueSession.Host {
         } catch (RuntimeException e) {
             getLogger().at(Level.WARNING).withCause(e).log("Could not read the game's title styles");
         }
+
         try {
             com.hypixel.hytale.builtin.triggervolumes.TriggerVolumesPlugin tv = com.hypixel.hytale.builtin.triggervolumes.TriggerVolumesPlugin.get();
             tv.registerEffectType(

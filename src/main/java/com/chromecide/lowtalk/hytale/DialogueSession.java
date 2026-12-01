@@ -66,6 +66,19 @@ public class DialogueSession implements EffectHost {
     /** Bumped on every step so a stale <<wait>> timer cannot advance a later step. */
     private int stepSerial = 0;
 
+    /**
+     * A {@code <<wait>>} in progress: the tick this world should carry the conversation on at, and the step the
+     * wait belongs to. {@link Delays} reads them once per tick; -1 means nothing is waiting.
+     *
+     * <p>The serial is the same guard the old scheduled callback had. A player who clicks an option while a wait
+     * is running moves the step on, and the stale wait must then do nothing rather than skip their answer.
+     */
+    /** The longest a {@code <<wait>>} can pause for. Longer than this wants a different design. */
+    static final double MAX_WAIT_SECONDS = 30.0;
+
+    private long resumeAtTick = -1;
+    private int waitSerial = -1;
+
     private DialogueSession(Host host, Dialogue dialogue, PlayerRef player, World world, UUID npcId, String npcName,
                             @Nullable org.joml.Vector3d origin, com.chromecide.lowtalk.api.Opener opener,
                             HytaleContext context) {
@@ -241,13 +254,39 @@ public class DialogueSession implements EffectHost {
         lastNode = conversation.getCurrentNode();
         if (lastNode != null) nodeReached(lastNode);
         if (firstStep instanceof Step.Wait wait && !suspended) {
-            int serial = ++stepSerial;
-            long millis = Math.round(Math.min(30.0, wait.seconds()) * 1000.0);
-            world.scheduleAfter(() -> {
-                if (ended || serial != stepSerial) return;
-                advance(conversation::next);
-            }, millis, java.util.concurrent.TimeUnit.MILLISECONDS);
+            ++stepSerial;
+            armWait(wait.seconds());
         }
+    }
+
+    /**
+     * Note that this step should carry on after a pause, and when.
+     *
+     * <p>Capped at thirty seconds, as it always was: a dialogue that wants a longer gap than that wants a
+     * different design, and an uncapped wait is a conversation a creator cannot get out of. At least one tick
+     * always passes, so a zero-second wait still yields rather than recursing.
+     */
+    private void armWait(double seconds) {
+        waitSerial = stepSerial;
+        resumeAtTick = world.getTick() + waitTicks(seconds);
+    }
+
+    /** How long a {@code <<wait>>} of this length lasts, in ticks, cap included. */
+    static long waitTicks(double seconds) {
+        return Delays.ticksFor(Math.min(MAX_WAIT_SECONDS, seconds));
+    }
+
+    /**
+     * Carry on if the pause is up. Called once per tick of this session's own world, by {@link Delays}.
+     *
+     * <p>Comparing tick numbers rather than counting down means being called twice in one tick is harmless,
+     * which is the whole reason the deadline is a tick and not a remaining-seconds float.
+     */
+    void tickWait() {
+        if (resumeAtTick < 0 || world.getTick() < resumeAtTick) return;
+        resumeAtTick = -1;
+        if (ended || waitSerial != stepSerial) return;
+        advance(conversation::next);
     }
 
     public DialoguePage getPage() { return page; }
@@ -394,12 +433,8 @@ public class DialogueSession implements EffectHost {
                 playerComponent.getPageManager().openCustomPage(ref, store, page);
                 log("resumed after the other page closed");
                 if (step instanceof Step.Wait wait) {
-                    int serial = ++stepSerial;
-                    long millis = Math.round(Math.min(30.0, wait.seconds()) * 1000.0);
-                    world.scheduleAfter(() -> {
-                        if (ended || serial != stepSerial) return;
-                        advance(conversation::next);
-                    }, millis, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    ++stepSerial;
+                    armWait(wait.seconds());
                 }
             } catch (RuntimeException e) {
                 host.logger().at(Level.WARNING).log("Could not resume the conversation after the shop: %s", e.toString());
@@ -453,13 +488,9 @@ public class DialogueSession implements EffectHost {
         page.show(r.step());
         log("step -> " + r.step().getClass().getSimpleName());
         page.refresh();
-        int serial = ++stepSerial;
+        ++stepSerial;
         if (r.step() instanceof Step.Wait wait) {
-            long millis = Math.round(Math.min(30.0, wait.seconds()) * 1000.0);
-            world.scheduleAfter(() -> {
-                if (ended || serial != stepSerial) return;
-                advance(conversation::next);
-            }, millis, java.util.concurrent.TimeUnit.MILLISECONDS);
+            armWait(wait.seconds());
         }
     }
 

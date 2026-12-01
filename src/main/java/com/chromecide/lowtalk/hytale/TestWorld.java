@@ -33,7 +33,7 @@ import com.hypixel.hytale.server.core.universe.world.chunk.WorldChunk;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.chromecide.lowtalk.hytale.compat.Npcs;
 import com.hypixel.hytale.protocol.InteractionType;
 import com.hypixel.hytale.server.core.asset.type.attitude.Attitude;
 import com.hypixel.hytale.server.core.modules.entity.component.HeadRotation;
@@ -288,23 +288,23 @@ public final class TestWorld {
         Ref<EntityStore> nearest = null;
         double best = Double.MAX_VALUE;
         for (Ref<EntityStore> ref : new ArrayList<>(TargetUtil.getAllEntitiesInSphere(ppos, 16.0, store))) {
-            if (!ref.isValid() || store.getComponent(ref, NPCEntity.getComponentType()) == null) continue;
+            if (!ref.isValid() || !Npcs.isNpc(ref, store)) continue;
             TransformComponent t = store.getComponent(ref, TransformComponent.getComponentType());
             if (t == null) continue;
             double d = t.getPosition().distanceSquared(ppos);
             if (d < best) { best = d; nearest = ref; }
         }
         if (nearest == null) { out.accept("No NPC within 16 blocks."); return; }
-        NPCEntity npc = store.getComponent(nearest, NPCEntity.getComponentType());
+        Npcs npc = Npcs.of(nearest, store);
         TransformComponent nt = store.getComponent(nearest, TransformComponent.getComponentType());
         var arch = store.getArchetype(nearest);
-        out.accept(String.format("NPC %s at %.1f blocks; world AllNPCFrozen=%s", npc.getRoleName(), Math.sqrt(best),
+        out.accept(String.format("NPC %s at %.1f blocks; world AllNPCFrozen=%s", npc == null ? "(not an NPC)" : npc.roleName(), Math.sqrt(best),
                 world.getWorldConfig().isAllNPCFrozen()));
         out.accept("components: Frozen=" + arch.contains(Frozen.getComponentType()) + " NewSpawn=" + arch.contains(NewSpawnComponent.getComponentType())
                 + " Interactable=" + arch.contains(Interactable.getComponentType()));
         Interactions inter = store.getComponent(nearest, Interactions.getComponentType());
         out.accept("Use interaction id: " + (inter == null ? "(no Interactions component)" : inter.getInteractionId(InteractionType.Use)));
-        Role role = npc.getRole();
+        Role role = npc == null ? null : npc.role();
         out.accept("role built=" + (role != null) + " interactionInstruction=" + (role != null && role.getInteractionInstruction() != null));
         StateSupport st = StateSupport.get(nearest, store);
         out.accept("state=" + st.getStateName() + " busy=" + st.isInBusyState() + " willInteractWith(you)=" + st.willInteractWith(playerEntity));
@@ -366,7 +366,7 @@ public final class TestWorld {
                 com.hypixel.hytale.protocol.GameMode mode = restoreGameMode(plugin, player, ref, store);
                 out.accept("Back to " + target.getName() + " in " + mode.name().toLowerCase(java.util.Locale.ROOT) + " mode.");
                 // Unload the corridor once the teleport has gone through and nobody else is still testing.
-                target.scheduleAfter(() -> unloadIfEmpty(plugin, out), 3, java.util.concurrent.TimeUnit.SECONDS);
+                Delays.after(target, 3, "unload the test corridor", () -> unloadIfEmpty(plugin, out));
             }).exceptionally(e -> {
                 out.accept("Could not work out where to put you in " + target.getName() + "; use /tp back instead.");
                 return null;
@@ -438,7 +438,7 @@ public final class TestWorld {
      */
     private static List<Ref<EntityStore>> corridorNpcs(Store<EntityStore> store) {
         List<Ref<EntityStore>> out = new ArrayList<>();
-        store.forEachChunk(Query.and(NPCEntity.getComponentType(), TransformComponent.getComponentType()), (chunk, commandBuffer) -> {
+        store.forEachChunk(Query.and(Npcs.requireComponentType(), TransformComponent.getComponentType()), (chunk, commandBuffer) -> {
             for (int i = 0; i < chunk.size(); i++) {
                 Ref<EntityStore> ref = chunk.getReferenceTo(i);
                 if (ref == null || !ref.isValid()) continue;
@@ -566,8 +566,7 @@ public final class TestWorld {
                 VariableStore vs = plugin.getStore();
                 vs.addTag(vs.npc(uuid.getUuid()), s.tag());
             }
-            NPCEntity npc = store.getComponent(ref, NPCEntity.getComponentType());
-            if (npc != null) spawned++;
+            if (Npcs.isNpc(ref, store)) spawned++;
         }
         plugin.getStore().flush();
         return spawned;

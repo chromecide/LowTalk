@@ -93,6 +93,21 @@ public class SessionManager {
     }
 
     /** End every session (reload, shutdown). Safe from any thread; each session closes on its own world thread. */
+    /**
+     * Carry on any conversation in this world whose {@code <<wait>>} is up.
+     *
+     * <p>Filtered by world on purpose. One {@link Delays} instance is shared by every world and each world ticks
+     * on its own thread, so ticking every session from whichever thread arrived first would advance a conversation
+     * off its own world's thread. The map is concurrent and its values are weakly consistent, so a session ending
+     * itself while this runs is safe.
+     */
+    public void tickWaits(@Nonnull World world) {
+        for (DialogueSession s : sessions.values()) {
+            if (s.getWorld() != world) continue;
+            s.tickWait();
+        }
+    }
+
     public void endAll() {
         List<DialogueSession> all = new ArrayList<>(sessions.values());
         sessions.clear();
