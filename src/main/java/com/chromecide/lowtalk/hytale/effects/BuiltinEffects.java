@@ -40,7 +40,7 @@ import com.hypixel.hytale.server.core.inventory.transaction.ItemStackTransaction
 import com.hypixel.hytale.server.core.modules.entity.tracker.NetworkId;
 import com.hypixel.hytale.server.core.universe.world.SoundUtil;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.chromecide.lowtalk.hytale.compat.Npcs;
 import com.hypixel.hytale.server.npc.role.support.WorldSupport;
 
 import javax.annotation.Nonnull;
@@ -190,7 +190,7 @@ public final class BuiltinEffects {
                             .updateTaskCompletion(store, ref, session.getPlayer(), session.getNpcId(), objectiveId);
                     Ref<EntityStore> npcRef = npcRef(session, store);
                     if (anim != null && npcRef != null) {
-                        NPCEntity npc = store.getComponent(npcRef, NPCEntity.getComponentType());
+                        Npcs npc = Npcs.of(npcRef, store);
                         if (npc != null) npc.playAnimation(npcRef, AnimationSlot.Emote, anim, true, store);
                     }
                     // Completing the task may open the game's own dialog box; if it did, our window is gone.
@@ -404,7 +404,7 @@ public final class BuiltinEffects {
             Store<EntityStore> store = BuiltinFunctions.store(session.getContext());
             Ref<EntityStore> npcRef = npcRef(session, store);
             if (npcRef == null) return null;
-            NPCEntity npc = store.getComponent(npcRef, NPCEntity.getComponentType());
+            Npcs npc = Npcs.of(npcRef, store);
             if (npc == null) return null;
             AnimationSlot slot = AnimationSlot.Emote;
             if (effect.args().size() > 1) {
@@ -453,8 +453,8 @@ public final class BuiltinEffects {
         Store<EntityStore> store = BuiltinFunctions.store(session.getContext());
         Ref<EntityStore> npcRef = npcRef(session, store);
         if (npcRef == null) return null;
-        NPCEntity npc = store.getComponent(npcRef, NPCEntity.getComponentType());
-        return npc == null ? null : npc.getRoleName();
+        Npcs npc = Npcs.of(npcRef, store);
+        return npc == null ? null : npc.roleName();
     }
 
     private static float parseNumber(Effect effect, String raw) {

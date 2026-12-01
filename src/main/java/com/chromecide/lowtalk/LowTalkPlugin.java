@@ -182,6 +182,17 @@ public class LowTalkPlugin extends JavaPlugin implements DialogueSession.Host {
             getLogger().at(Level.WARNING).withCause(e).log("Could not read the game's title styles");
         }
 
+        // Which class this server keeps its NPCs in. Said out loud for the same reason the title styles are:
+        // it is chosen by reflection, so without a line in the log the only way to know which branch a server
+        // took is to watch an NPC behave. LEGACY_ENTITY on 0.7.x, COMPONENT from 0.8.0-pre, and MISSING would
+        // mean nothing in this mod can find an NPC at all -- worth seeing at boot rather than at first use.
+        com.chromecide.lowtalk.hytale.compat.Npcs.Flavour npcs =
+                com.chromecide.lowtalk.hytale.compat.Npcs.flavour();
+        if (npcs == com.chromecide.lowtalk.hytale.compat.Npcs.Flavour.MISSING) {
+            getLogger().at(Level.SEVERE).log("No NPC component found on this server; NPC dialogues cannot work");
+        } else {
+            getLogger().at(Level.INFO).log("NPCs read as: %s", npcs);
+        }
         try {
             com.hypixel.hytale.builtin.triggervolumes.TriggerVolumesPlugin tv = com.hypixel.hytale.builtin.triggervolumes.TriggerVolumesPlugin.get();
             tv.registerEffectType(

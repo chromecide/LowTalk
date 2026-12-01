@@ -9,7 +9,7 @@ import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.HolderSystem;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.chromecide.lowtalk.hytale.compat.Npcs;
 
 import javax.annotation.Nonnull;
 import java.util.logging.Level;
@@ -20,7 +20,7 @@ import java.util.logging.Level;
  */
 public final class NpcGoneSystem extends HolderSystem<EntityStore> {
     private final LowTalkPlugin plugin;
-    private final Query<EntityStore> query = Query.and(NPCEntity.getComponentType(), UUIDComponent.getComponentType());
+    private final Query<EntityStore> query = Query.and(Npcs.requireComponentType(), UUIDComponent.getComponentType());
 
     public NpcGoneSystem(@Nonnull LowTalkPlugin plugin) {
         this.plugin = plugin;

@@ -16,7 +16,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.TargetUtil;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.chromecide.lowtalk.hytale.compat.Npcs;
 import org.joml.Vector3d;
 
 import javax.annotation.Nonnull;
@@ -94,8 +94,8 @@ public final class NpcHintSystem extends EntityTickingSystem<EntityStore> {
                 continue;
             }
             if (!npcHints) continue;
-            NPCEntity entity = store.getComponent(ref, NPCEntity.getComponentType());
-            if (entity == null || (entity.getRole() != null && entity.getRole().getInteractionInstruction() != null)) continue;
+            Npcs entity = Npcs.of(ref, store);
+            if (entity == null || (entity.role() != null && entity.role().getInteractionInstruction() != null)) continue;
             NpcInfo npc = NpcInfo.of(ref, store, playerRef, plugin.getStore());
             if (npc == null || plugin.getRegistry().candidates(npc.role(), npc.tags()).isEmpty()) continue;
             near.put(npc.id(), ref);

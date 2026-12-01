@@ -11,7 +11,7 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.util.TargetUtil;
 import com.hypixel.hytale.component.Store;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.chromecide.lowtalk.hytale.compat.Npcs;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -56,11 +56,11 @@ public record NpcInfo(Ref<EntityStore> ref, UUID id, String role, String name, S
     public static NpcInfo of(@Nonnull Ref<EntityStore> ref, @Nonnull ComponentAccessor<EntityStore> accessor,
                              @Nonnull PlayerRef viewer, @Nonnull VariableStore store) {
         if (!ref.isValid()) return null;
-        NPCEntity npc = accessor.getComponent(ref, NPCEntity.getComponentType());
+        Npcs npc = Npcs.of(ref, accessor);
         UUIDComponent uuid = accessor.getComponent(ref, UUIDComponent.getComponentType());
         if (npc == null || uuid == null) return null;
-        String role = npc.getRoleName();
-        if (role == null || role.isBlank()) role = npc.getNPCTypeId();
+        String role = npc.roleName();
+        if (role == null || role.isBlank()) role = npc.npcTypeId();
         String name = resolveName(ref, accessor, viewer, role == null ? "Stranger" : role.replace('_', ' '));
         Set<String> tags = store.tags(store.npc(uuid.getUuid()));
         return new NpcInfo(ref, uuid.getUuid(), role, name, tags);

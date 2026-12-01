@@ -12,7 +12,7 @@ import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.chromecide.lowtalk.hytale.compat.Npcs;
 import com.hypixel.hytale.server.npc.role.support.DisplayNameSupport;
 import com.hypixel.hytale.server.npc.role.support.MarkedEntitySupport;
 import com.hypixel.hytale.server.npc.role.support.StateSupport;
@@ -25,7 +25,8 @@ import java.util.logging.Level;
 
 /**
  * Control of the NPC being talked to (and spawning new ones), through the NPC plugin's own support classes:
- * DisplayNameSupport for names, StateSupport for role states, NPCEntity for despawning, NPCPlugin for spawning.
+ * DisplayNameSupport for names, StateSupport for role states, the NPC component for despawning, NPCPlugin for
+ * spawning.
  */
 public final class NpcEffects {
     private NpcEffects() {}
@@ -95,7 +96,7 @@ public final class NpcEffects {
             Store<EntityStore> store = BuiltinFunctions.store(session.getContext());
             Ref<EntityStore> npcRef = BuiltinEffects.npcRef(session, store);
             if (npcRef == null) throw new RuntimeError(effect.pos(), "<<despawn>> needs an NPC (this dialogue has none)");
-            NPCEntity npc = store.getComponent(npcRef, NPCEntity.getComponentType());
+            Npcs npc = Npcs.of(npcRef, store);
             session.end();
             if (npc != null) {
                 // The NPC plugin retires despawning NPCs from its per-NPC tick, which a frozen NPC never gets; thaw it
